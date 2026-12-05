@@ -38,6 +38,7 @@ import dev.hyunlab.hyunlib.dto.EmailDto;
 import dev.hyunlab.hyunlib.dto.EmailV2Dto;
 import dev.hyunlab.hyunlib.dto.FileStoreDto;
 import dev.hyunlab.hyunlib.dto.MemoryDto;
+import jakarta.annotation.Nullable;
 import jakarta.mail.Authenticator;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -50,6 +51,10 @@ import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
 import jakarta.validation.constraints.NotNull;
+import net.lingala.zip4j.ZipFile;
+import net.lingala.zip4j.exception.ZipException;
+import net.lingala.zip4j.model.ZipParameters;
+import net.lingala.zip4j.model.enums.EncryptionMethod;
 
 public class HyunHelper {
   private static final Logger logger = LoggerFactory.getLogger(HyunHelper.class);
@@ -808,6 +813,47 @@ public class HyunHelper {
       return true;
     } catch (IOException e) {
       throw e;
+    }
+  }
+
+  /**
+   * @since 20261205
+   * @param destFullPaths
+   * @param zipFullPath
+   * @param password
+   * @return
+   * @throws IOException
+   */
+  public static boolean compressPathToZip(@NotNull List<Path> destFullPaths,
+      @NotNull Path zipFullPath,
+      @Nullable String password) throws IOException {
+    // 1. 압축 옵션 및 암호화 설정
+    ZipParameters zipParameters = new ZipParameters();
+    if (password != null && !password.isEmpty()) {
+      zipParameters.setEncryptFiles(true);
+      // AES 암호화 방식 사용 (보안성이 높음, 표준 ZipCrypto를 원할 경우 EncryptionMethod.ZIP_STANDARD 사용)
+      zipParameters.setEncryptionMethod(EncryptionMethod.ZIP_STANDARD);
+    }
+
+    // 2. ZipFile 객체 생성 (try-with-resources로 자동 close 처리)
+    try (ZipFile zipFile = (password != null && !password.isEmpty())
+        ? new ZipFile(zipFullPath.toFile(), password.toCharArray())
+        : new ZipFile(zipFullPath.toFile())) {
+
+      for (Path destPath : destFullPaths) {
+        if (Files.isDirectory(destPath)) {
+          throw new IllegalArgumentException("Directory compression is not supported. Path: " + destPath);
+        }
+
+        // 파일을 압축 목록에 추가
+        zipFile.addFile(destPath.toFile(), zipParameters);
+      }
+
+      return true;
+
+    } catch (ZipException e) {
+      // Zip4j 예외를 기존 메서드 시그니처에 맞게 IOException으로 감싸서 던짐
+      throw new IOException("Error while compressing to zip", e);
     }
   }
   // #endregion
