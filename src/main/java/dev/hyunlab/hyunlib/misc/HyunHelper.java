@@ -2,6 +2,7 @@ package dev.hyunlab.hyunlib.misc;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.lang.management.ManagementFactory;
 import java.lang.management.OperatingSystemMXBean;
 import java.lang.reflect.Field;
@@ -53,6 +54,7 @@ import jakarta.mail.internet.MimeMultipart;
 import jakarta.validation.constraints.NotNull;
 import net.lingala.zip4j.ZipFile;
 import net.lingala.zip4j.exception.ZipException;
+import net.lingala.zip4j.model.FileHeader;
 import net.lingala.zip4j.model.ZipParameters;
 import net.lingala.zip4j.model.enums.EncryptionMethod;
 
@@ -856,6 +858,39 @@ public class HyunHelper {
       throw new IOException("Error while compressing to zip", e);
     }
   }
+
+  /**
+   * ZIP 파일을 디스크에 압축 해제하지 않고 스트림으로 읽어 유효성을 검증합니다.
+   *
+   * @param zipFullPath 검증할 ZIP 파일 경로
+   * @param password    ZIP 암호. 암호가 없으면 null 또는 빈 문자열
+   * @return ZIP 구조, 암호 및 모든 파일의 데이터가 유효하면 true
+   * @throws IOException ZIP 검증 중 파일 읽기, 암호 또는 데이터 오류가 발생하면
+   */
+  public static boolean validateZip(@NotNull Path zipFullPath, @Nullable String password) throws IOException {
+    if (zipFullPath == null || !Files.isRegularFile(zipFullPath)) {
+      return false;
+    }
+
+    try (ZipFile zipFile = password == null || password.isEmpty()
+        ? new ZipFile(zipFullPath.toFile())
+        : new ZipFile(zipFullPath.toFile(), password.toCharArray())) {
+      if (!zipFile.isValidZipFile()) {
+        return false;
+      }
+
+      for (FileHeader fileHeader : zipFile.getFileHeaders()) {
+        if (!fileHeader.isDirectory()) {
+          try (var inputStream = zipFile.getInputStream(fileHeader)) {
+            inputStream.transferTo(OutputStream.nullOutputStream());
+          }
+        }
+      }
+
+      return true;
+    }
+  }
+
   // #endregion
 
   // #region date/time
